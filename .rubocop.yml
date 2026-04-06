@@ -1,0 +1,39 @@
+plugins:
+  - rubocop-rspec
+
+AllCops:
+  TargetRubyVersion: 3.4
+  NewCops: enable
+  SuggestExtensions: false
+
+Gemspec/DevelopmentDependencies:
+  Enabled: false
+
+Layout/LineLength:
+  Max: 120
+
+Metrics/MethodLength:
+  Max: 20
+  CountAsOne:
+    - hash
+    - array
+    - heredoc
+    - method_call
+
+Style/EndlessMethod:
+  Enabled: true
+  EnforcedStyle: require_single_line
+
+Style/StringLiterals:
+  EnforcedStyle: double_quotes
+
+RSpec/ExampleLength:
+  CountAsOne:
+    - hash
+    - array
+    - heredoc
+    - method_call
+  Max: 20
+
+RSpec/SpecFilePathFormat:
+  Enabled: false
