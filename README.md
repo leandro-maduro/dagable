@@ -1,10 +1,10 @@
 # Dagable
 
-Dagable provides **directed acyclic graph (DAG)** composition for ActiveRecord models using the **closure table pattern**. It materializes the full transitive closure in a dedicated ancestry table, enabling O(1) ancestor/descendant lookups without recursive CTEs at query time.
+Dagable provides **directed acyclic graph (DAG)** composition for ActiveRecord models using a dedicated **ancestry table**. It materializes all transitive paths so that traversal queries are single JOINs instead of recursive CTEs.
 
 ## Features
 
-- **Closure table pattern** — all transitive paths are pre-computed and stored, so traversal queries are single JOINs instead of recursive CTEs
+- **Pre-computed ancestry** — all transitive paths are materialized in an ancestry table, so traversal queries are single JOINs instead of recursive CTEs
 - **Cycle detection** — raises `Dagable::Errors::CyclicAssociation` before any invalid edge is persisted (self-referential, direct, and transitive cycles)
 - **ActiveRecord::Relation returns** — all traversal methods (`self_and_successors`, `self_and_predecessors`, `successors`, `predecessors`) return chainable relations
 - **Domain-agnostic** — no knowledge of your application domain; works with any ActiveRecord model
@@ -34,7 +34,7 @@ gem install dagable
 
 ### 1. Create the database tables
 
-Dagable requires two supporting tables per model: an **edges** table for direct relationships and an **ancestries** table for the transitive closure.
+Dagable requires two supporting tables per model: an **edges** table for direct relationships and an **ancestries** table for all transitive paths.
 
 ```ruby
 class CreateCategoryDag < ActiveRecord::Migration[8.1]
@@ -184,7 +184,7 @@ Dagable::Migrations::Helper.create_dagable_item(
 
 ## Architecture
 
-### How the closure table works
+### How the ancestry table works
 
 The ancestry table stores every reachable pair `(predecessor, successor)` with a `depth`:
 
@@ -213,10 +213,10 @@ WHERE categories_ancestries.predecessor_id = electronics.id
 
 ### Key design decisions
 
-- **Two tables per model**: edges store direct relationships; ancestries store the full closure. This separation makes edge removal clean (delete edge, rebuild closure from remaining edges).
+- **Two tables per model**: edges store direct relationships; ancestries store all transitive paths. This separation makes edge removal clean (delete edge, rebuild ancestries from remaining edges).
 - **Self-referential ancestry rows**: every node has a depth-0 row pointing to itself. This simplifies JOIN-based traversal by ensuring `self_and_successors` naturally includes the node itself.
-- **`link_ancestries` on Edge**: when an edge is created, the Edge computes the cross product of the parent's predecessors with the child's successors and inserts ancestry rows for each pair. This is idempotent (uses `find_or_create_by!`).
-- **Rebuild on removal**: when an edge is removed, all non-self ancestry rows are deleted and rebuilt from the remaining edges. This is the safest approach for correctness.
+- **`link_ancestries` on Edge**: when an edge is created, the Edge computes the cross product of the parent's predecessors with the child's successors and bulk-inserts ancestry rows for each pair. This is idempotent (existing rows are skipped via `INSERT ... ON CONFLICT DO NOTHING`).
+- **Rebuild on removal**: when an edge is removed or a node is destroyed, all non-self ancestry rows are deleted and rebuilt from the remaining edges. This is the safest approach for correctness.
 
 ## Development
 

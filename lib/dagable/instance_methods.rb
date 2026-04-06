@@ -11,10 +11,12 @@ module Dagable
     # @raise [Dagable::Errors::CyclicAssociation] if adding this edge would
     #   create a cycle (including self-referential edges)
     def add_parent(parent)
-      raise Errors::CyclicAssociation.new(parent, self) if self_and_successors.exists?(id: parent.id)
+      ActiveRecord::Base.transaction do
+        raise Errors::CyclicAssociation.new(parent, self) if self_and_successors.exists?(id: parent.id)
 
-      edge = parent_edges.find_or_create_by!(parent_id: parent.id)
-      edge.link_ancestries
+        edge = parent_edges.find_or_create_by!(parent_id: parent.id)
+        edge.link_ancestries
+      end
     end
 
     # Adds +child+ as a direct child of this node. Creates the edge record
@@ -24,10 +26,12 @@ module Dagable
     # @raise [Dagable::Errors::CyclicAssociation] if adding this edge would
     #   create a cycle (including self-referential edges)
     def add_child(child)
-      raise Errors::CyclicAssociation.new(self, child) if self_and_predecessors.exists?(id: child.id)
+      ActiveRecord::Base.transaction do
+        raise Errors::CyclicAssociation.new(self, child) if self_and_predecessors.exists?(id: child.id)
 
-      edge = child_edges.find_or_create_by!(child_id: child.id)
-      edge.link_ancestries
+        edge = child_edges.find_or_create_by!(child_id: child.id)
+        edge.link_ancestries
+      end
     end
 
     # Removes +child+ as a direct child of this node. Deletes the edge record
@@ -35,8 +39,10 @@ module Dagable
     #
     # @param child [ActiveRecord::Base] the child node to disconnect
     def remove_child(child)
-      child_edges.where(child_id: child.id).delete_all
-      rebuild_ancestries
+      ActiveRecord::Base.transaction do
+        child_edges.where(child_id: child.id).delete_all
+        rebuild_ancestries
+      end
     end
 
     # Removes +parent+ as a direct parent of this node. Deletes the edge
@@ -44,12 +50,14 @@ module Dagable
     #
     # @param parent [ActiveRecord::Base] the parent node to disconnect
     def remove_parent(parent)
-      parent_edges.where(parent_id: parent.id).delete_all
-      rebuild_ancestries
+      ActiveRecord::Base.transaction do
+        parent_edges.where(parent_id: parent.id).delete_all
+        rebuild_ancestries
+      end
     end
 
     # Returns this node and all its transitive descendants as an
-    # +ActiveRecord::Relation+ via a single closure table JOIN.
+    # +ActiveRecord::Relation+ via a single ancestry table JOIN.
     #
     # @return [ActiveRecord::Relation]
     def self_and_successors
@@ -62,7 +70,7 @@ module Dagable
     end
 
     # Returns this node and all its transitive ancestors as an
-    # +ActiveRecord::Relation+ via a single closure table JOIN.
+    # +ActiveRecord::Relation+ via a single ancestry table JOIN.
     #
     # @return [ActiveRecord::Relation]
     def self_and_predecessors

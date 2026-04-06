@@ -13,9 +13,8 @@ require_relative "dagable/migration_helpers"
 require_relative "dagable/migrations/helper"
 
 # Dagable provides directed acyclic graph (DAG) composition for ActiveRecord
-# models using the closure table pattern. It materializes the full transitive
-# closure in a dedicated ancestry table, enabling O(1) ancestor/descendant
-# lookups without recursive CTEs at query time.
+# models using a dedicated ancestry table. It materializes all transitive
+# paths so that traversal queries are single JOINs instead of recursive CTEs.
 #
 # == Quick start
 #
@@ -35,5 +34,5 @@ require_relative "dagable/migrations/helper"
 # +Dagable::MigrationHelpers#create_dagable_tables+:
 #
 # - +{table}_edges+ — stores direct parent-child relationships
-# - +{table}_ancestries+ — stores the full transitive closure with depth
+# - +{table}_ancestries+ — stores all transitive paths with depth
 module Dagable; end

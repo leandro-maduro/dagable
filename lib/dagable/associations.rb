@@ -11,9 +11,13 @@ module Dagable
   # - +parent_edges+ / +parents+ — direct parent records via the edge table
   # - +child_edges+  / +children+ — direct child records via the edge table
   #
-  # Ancestry associations (transitive closure):
-  # - +predecessor_connections+ / +predecessors+ — all transitive ancestors
-  # - +successor_connections+   / +successors+   — all transitive descendants
+  # Ancestry associations (raw ancestry table rows):
+  # - +predecessor_connections+ — ancestry rows where this node is the successor
+  # - +successor_connections+   — ancestry rows where this node is the predecessor
+  #
+  # Traversal methods (+predecessors+, +successors+, +self_and_predecessors+,
+  # +self_and_successors+) are provided by +Dagable::InstanceMethods+ instead
+  # of +has_many :through+ to correctly exclude self-referential rows.
   class Associations < Module
     attr_reader :edge_class, :ancestry_class
 
@@ -38,14 +42,12 @@ module Dagable
                     foreign_key: :successor_id,
                     dependent: :destroy,
                     inverse_of: :successor
-      base.has_many :predecessors, through: :predecessor_connections
 
       base.has_many :successor_connections,
                     class_name: ancestry_class,
                     foreign_key: :predecessor_id,
                     dependent: :destroy,
                     inverse_of: :predecessor
-      base.has_many :successors, through: :successor_connections
     end
   end
 end

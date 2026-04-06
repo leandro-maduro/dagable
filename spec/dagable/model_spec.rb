@@ -10,8 +10,6 @@ RSpec.describe Dagable::Model do
         expect(TestNode.reflect_on_association(:children)).to be_present
         expect(TestNode.reflect_on_association(:predecessor_connections)).to be_present
         expect(TestNode.reflect_on_association(:successor_connections)).to be_present
-        expect(TestNode.reflect_on_association(:predecessors)).to be_present
-        expect(TestNode.reflect_on_association(:successors)).to be_present
       end
     end
   end
@@ -69,6 +67,41 @@ RSpec.describe Dagable::Model do
         expect(electronics.children.pluck(:name)).to eq(["Phones"])
         expect(phones.parents.pluck(:name)).to eq(["Electronics"])
       end
+    end
+  end
+
+  describe "node destruction" do
+    let(:ancestry_class) { TestNode.const_get("Ancestry") }
+
+    it "cleans up transitive ancestry rows when a middle node is destroyed" do
+      electronics = TestNode.create!(name: "Electronics")
+      phones = TestNode.create!(name: "Phones")
+      smartphones = TestNode.create!(name: "Smartphones")
+
+      electronics.add_child(phones)
+      phones.add_child(smartphones)
+
+      phones.destroy!
+
+      aggregate_failures do
+        expect(ancestry_class).not_to exist(predecessor_id: electronics.id, successor_id: smartphones.id)
+        expect(ancestry_class).to exist(predecessor_id: electronics.id, successor_id: electronics.id, depth: 0)
+        expect(ancestry_class).to exist(predecessor_id: smartphones.id, successor_id: smartphones.id, depth: 0)
+      end
+    end
+
+    it "preserves unrelated ancestry rows" do
+      electronics = TestNode.create!(name: "Electronics")
+      phones = TestNode.create!(name: "Phones")
+      computers = TestNode.create!(name: "Computers")
+      chargers = TestNode.create!(name: "Chargers")
+
+      electronics.add_child(phones)
+      computers.add_child(chargers)
+
+      phones.destroy!
+
+      expect(ancestry_class).to exist(predecessor_id: computers.id, successor_id: chargers.id, depth: 1)
     end
   end
 end

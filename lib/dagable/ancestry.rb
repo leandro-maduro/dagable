@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Dagable
-  # Abstract base class for ancestry (closure table) records. Each dagable
+  # Abstract base class for ancestry records. Each dagable
   # model gets a concrete subclass (e.g. +Category::Ancestry+) backed by
   # +{table}_ancestries+.
   #

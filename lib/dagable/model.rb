@@ -34,6 +34,7 @@ module Dagable
       include Dagable::InstanceMethods
 
       after_create :create_self_ancestry_row
+      after_destroy :rebuild_ancestries
     end
 
     private

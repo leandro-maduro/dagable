@@ -7,9 +7,9 @@ Gem::Specification.new do |spec|
   spec.version = Dagable::VERSION
   spec.authors = ["Leandro Maduro"]
   spec.email = ["leandromaduro1@gmail.com"]
-  spec.summary = "Closure table DAG infrastructure for ActiveRecord models"
+  spec.summary = "DAG infrastructure for ActiveRecord models"
   spec.description = "Provides reusable directed acyclic graph (DAG) composition " \
-                     "via the closure table pattern for any ActiveRecord model."
+                     "via a dedicated ancestry table for any ActiveRecord model."
   spec.homepage = "https://github.com/leandro-maduro/dagable"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.4"
