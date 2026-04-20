@@ -34,25 +34,25 @@ module Dagable
       end
     end
 
-    # Removes +child+ as a direct child of this node. Deletes the edge record
-    # and rebuilds the ancestry table for the entire graph.
+    # Removes +child+ as a direct child of this node. Destroys the edge
+    # record; the edge's destroy callbacks repair ancestry incrementally,
+    # touching only the region reachable through the removed edge.
     #
     # @param child [ActiveRecord::Base] the child node to disconnect
     def remove_child(child)
       ActiveRecord::Base.transaction do
-        child_edges.where(child_id: child.id).delete_all
-        rebuild_ancestries
+        child_edges.where(child_id: child.id).destroy_all
       end
     end
 
-    # Removes +parent+ as a direct parent of this node. Deletes the edge
-    # record and rebuilds the ancestry table for the entire graph.
+    # Removes +parent+ as a direct parent of this node. Destroys the edge
+    # record; the edge's destroy callbacks repair ancestry incrementally,
+    # touching only the region reachable through the removed edge.
     #
     # @param parent [ActiveRecord::Base] the parent node to disconnect
     def remove_parent(parent)
       ActiveRecord::Base.transaction do
-        parent_edges.where(parent_id: parent.id).delete_all
-        rebuild_ancestries
+        parent_edges.where(parent_id: parent.id).destroy_all
       end
     end
 
@@ -121,14 +121,6 @@ module Dagable
         predecessor_id: id,
         successor_id: id
       ) { |row| row.depth = 0 }
-    end
-
-    # Rebuilds the entire ancestry table from direct edges. Deletes all
-    # non-self rows and replays +link_ancestries+ on every edge.
-    def rebuild_ancestries
-      ancestry = ancestry_class
-      ancestry.where.not(depth: 0).delete_all
-      edge_class.find_each(&:link_ancestries)
     end
   end
 end

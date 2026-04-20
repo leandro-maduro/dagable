@@ -10,6 +10,9 @@ module Dagable
   class Edge < ActiveRecord::Base
     self.abstract_class = true
 
+    before_destroy :snapshot_affected_region
+    after_destroy :repair_affected_region
+
     # Materializes all transitive ancestry rows implied by this edge.
     #
     # For an edge (parent -> child), this computes the cross product of all
@@ -20,13 +23,48 @@ module Dagable
     # This is safe to call multiple times — existing ancestry rows are skipped
     # via +INSERT ... ON CONFLICT DO NOTHING+.
     def link_ancestries
-      ancestry_class = self.class.module_parent.const_get("Ancestry")
-      records = ancestry_records(ancestry_class)
+      records = ancestry_records(ancestry_model)
 
-      ancestry_class.insert_all(records, unique_by: %i[predecessor_id successor_id]) if records.any?
+      ancestry_model.insert_all(records, unique_by: %i[predecessor_id successor_id]) if records.any?
     end
 
     private
+
+    def ancestry_model = self.class.module_parent.const_get("Ancestry")
+
+    # Captures the nodes whose ancestry rows could have routed through this
+    # edge — ancestors of the parent (A) and descendants of the child (D).
+    # Any transitive ancestry row (P, S) with P ∈ A and S ∈ D potentially
+    # relied on this edge; everything outside A × D is untouched by its
+    # removal. Run in +before_destroy+ so the snapshot is taken before any
+    # dependent-destroy cascade perturbs the ancestry table.
+    def snapshot_affected_region
+      ancestry = ancestry_model
+      @affected_predecessors = ancestry.where(successor_id: parent_id).pluck(:predecessor_id)
+      @affected_successors = ancestry.where(predecessor_id: child_id).pluck(:successor_id)
+    end
+
+    # Rebuilds ancestry only within the affected region: deletes every
+    # transitive (depth > 0) row in A × D, then replays +link_ancestries+
+    # on remaining edges that touch the region. A single pass suffices —
+    # any surviving path from p ∈ A to s ∈ D must cross a "bridge" edge
+    # whose parent is in A, and replaying that edge re-derives (p, s)
+    # directly from still-intact ancestry outside the region.
+    def repair_affected_region
+      preds = @affected_predecessors
+      succs = @affected_successors
+      return if preds.blank? || succs.blank?
+
+      ancestry = ancestry_model
+      ancestry.where(predecessor_id: preds, successor_id: succs)
+              .where.not(depth: 0)
+              .delete_all
+
+      region_nodes = preds | succs
+      self.class
+          .where("parent_id IN (:nodes) OR child_id IN (:nodes)", nodes: region_nodes)
+          .find_each(&:link_ancestries)
+    end
 
     # Builds the ancestry rows implied by this edge as a cross product.
     #

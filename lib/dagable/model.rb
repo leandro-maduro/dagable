@@ -26,41 +26,49 @@ module Dagable
   # 5. Register an +after_create+ callback to insert the self-referential
   #    ancestry row (depth 0) for every new record
   module Model
+    # Serializes +dagable+ invocations across threads. The window between
+    # +Class.new+ (which registers an anonymous descendant on +Dagable::Edge+
+    # / +Dagable::Ancestry+) and +const_set+ (which names it) is a race if
+    # two threads can be inside +dagable+ at once — concurrent invocations
+    # could observe each other's unnamed clones in the shared descendants
+    # tracker. Holding this mutex ensures at most one anonymous clone of
+    # each base class exists at any instant.
+    @mutex = Mutex.new
+
+    class << self
+      attr_reader :mutex
+    end
+
     def dagable
-      const_set("Edge", edge_class_definition)
-      const_set("Ancestry", ancestry_class_definition)
+      Dagable::Model.mutex.synchronize do
+        edge_klass = const_set("Edge", Class.new(Dagable::Edge))
+        ancestry_klass = const_set("Ancestry", Class.new(Dagable::Ancestry))
 
-      include Dagable::Associations.new(const_get("Edge").name, const_get("Ancestry").name)
-      include Dagable::InstanceMethods
+        configure_edge_class(edge_klass)
+        configure_ancestry_class(ancestry_klass)
 
-      after_create :create_self_ancestry_row
-      after_destroy :rebuild_ancestries
+        include Dagable::Associations.new(edge_klass.name, ancestry_klass.name)
+        include Dagable::InstanceMethods
+
+        after_create :create_self_ancestry_row
+      end
     end
 
     private
 
-    def edge_class_definition
-      klass_name = name
-      table = "#{table_name}_edges"
-
-      Class.new(Dagable::Edge) do
-        self.table_name = table
-
-        belongs_to :parent, class_name: klass_name, inverse_of: :child_edges
-        belongs_to :child, class_name: klass_name, inverse_of: :parent_edges
-      end
+    # Configure the edge subclass after it has been named via +const_set+,
+    # so +belongs_to+ reflections and +table_name+ are registered against a
+    # class with a stable name rather than an anonymous placeholder.
+    def configure_edge_class(klass)
+      klass.table_name = "#{table_name}_edges"
+      klass.belongs_to :parent, class_name: name, inverse_of: :child_edges
+      klass.belongs_to :child, class_name: name, inverse_of: :parent_edges
     end
 
-    def ancestry_class_definition
-      klass_name = name
-      table = "#{table_name}_ancestries"
-
-      Class.new(Dagable::Ancestry) do
-        self.table_name = table
-
-        belongs_to :predecessor, class_name: klass_name, inverse_of: :successor_connections
-        belongs_to :successor, class_name: klass_name, inverse_of: :predecessor_connections
-      end
+    def configure_ancestry_class(klass)
+      klass.table_name = "#{table_name}_ancestries"
+      klass.belongs_to :predecessor, class_name: name, inverse_of: :successor_connections
+      klass.belongs_to :successor, class_name: name, inverse_of: :predecessor_connections
     end
   end
 end
