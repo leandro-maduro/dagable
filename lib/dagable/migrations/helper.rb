@@ -35,16 +35,16 @@ module Dagable
       end
 
       # Resolves a reference to a dagable record. Accepts either a model
-      # instance or an integer ID.
+      # instance or an ID (integer or UUID/string).
       #
       # @param model [Class] the dagable ActiveRecord model class
-      # @param reference [ActiveRecord::Base, Integer] the record or its ID
+      # @param reference [ActiveRecord::Base, Integer, String] the record or its ID
       # @return [ActiveRecord::Base]
       # @raise [ArgumentError] if the reference type is unsupported
       def retrieve_item(model, reference)
         case reference
         when model then reference
-        when Integer then model.find(reference)
+        when Integer, String then model.find(reference)
         else raise ArgumentError, "Invalid dagable item reference"
         end
       end

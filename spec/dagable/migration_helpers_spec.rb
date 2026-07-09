@@ -3,6 +3,58 @@
 RSpec.describe Dagable::MigrationHelpers do
   let(:connection) { ActiveRecord::Base.connection }
 
+  describe "primary-key type propagation" do
+    def run_migration(&)
+      migration = Class.new(ActiveRecord::Migration[8.1]) do
+        include Dagable::MigrationHelpers
+
+        define_method(:change, &)
+      end
+      ActiveRecord::Migration.suppress_messages { migration.new.migrate(:up) }
+    end
+
+    after do
+      %w[string_nodes_ancestries string_nodes_edges string_nodes
+         int_nodes_ancestries int_nodes_edges int_nodes].each do |table|
+        connection.drop_table(table, if_exists: true)
+      end
+    end
+
+    it "mirrors a string (uuid-style) primary key onto edge and ancestry columns" do
+      run_migration do
+        create_table :string_nodes, id: :string do |t|
+          t.string :name
+        end
+        create_dagable_tables(:string_nodes)
+      end
+
+      edge_parent = connection.columns("string_nodes_edges").find { |c| c.name == "parent_id" }
+      ancestry_predecessor = connection.columns("string_nodes_ancestries").find do |c|
+        c.name == "predecessor_id"
+      end
+      source_pk = connection.columns("string_nodes").find { |c| c.name == "id" }
+
+      aggregate_failures do
+        expect(edge_parent.sql_type).to eq(source_pk.sql_type)
+        expect(ancestry_predecessor.sql_type).to eq(source_pk.sql_type)
+      end
+    end
+
+    it "mirrors an integer primary key onto edge and ancestry columns" do
+      run_migration do
+        create_table :int_nodes do |t|
+          t.string :name
+        end
+        create_dagable_tables(:int_nodes)
+      end
+
+      edge_child = connection.columns("int_nodes_edges").find { |c| c.name == "child_id" }
+      source_pk = connection.columns("int_nodes").find { |c| c.name == "id" }
+
+      expect(edge_child.sql_type.downcase).to eq(source_pk.sql_type.downcase)
+    end
+  end
+
   describe "edges table structure" do
     specify do
       columns = connection.columns("test_nodes_edges")
